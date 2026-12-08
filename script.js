@@ -3,7 +3,7 @@
   const MR_DIGITS = "०१२३४५६७८९";
   const mr = (n) => String(n).replace(/\d/g, (d) => MR_DIGITS[d]);
   // लग्न मुहूर्त (placeholder time — update when final)
-  const WEDDING = new Date("2026-12-28T12:30:00+05:30");
+  const WEDDING = new Date("2026-12-28T19:00:00+05:30");
 
   /* ---------- Music ---------- */
   const audio = $("#bgm");
@@ -45,6 +45,7 @@
     document.body.classList.remove("locked");
     window.scrollTo(0, 0);
     setTimeout(() => opener.classList.add("gone"), 1800);
+    if (window.ScrollTrigger) ScrollTrigger.refresh(); // layout changes once unlocked
   }
   opener.addEventListener("click", openCard);
   opener.addEventListener("keydown", (e) => {
@@ -94,6 +95,101 @@
     fall(p, i, PETALS);
   }
 
+  /* ---------- Per-function card effects ---------- */
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const add = (box, cls, html) => {
+    const s = document.createElement("span");
+    s.className = cls; s.innerHTML = html || "";
+    s.style.animationDelay = rnd(0, 4) + "s";
+    return box.appendChild(s);
+  };
+  const VINE = '<rect width="100%" height="100%" fill="url(#p-vine)"/>';
+  const FRAME = '<div class="ev-wash" aria-hidden="true"></div><div class="ev-frame" aria-hidden="true">' +
+    ["tl", "tr", "bl", "br"].map((c) => `<svg class="cn ${c}"><use href="#i-corner"/></svg>`).join("") +
+    `<svg class="vine">${VINE}</svg><svg class="vine r">${VINE}</svg></div>`;
+  document.querySelectorAll(".ev").forEach((card) => {
+    card.insertAdjacentHTML("afterbegin", FRAME);
+    const fx = card.querySelector(".fx"), kind = card.dataset.fx;
+    const n = { spark: 14, turmeric: 16, lights: 12, roses: 7 }[kind];
+    for (let i = 0; i < n; i++) {
+      const s = add(fx, "fx-" + kind, kind === "spark" ? "✦" : kind === "roses" ? '<svg viewBox="0 0 40 40"><use href="#i-rose"/></svg>' : "");
+      if (kind === "lights") {
+        // bulbs hang along a sagging wire
+        s.style.left = (i + 0.5) / n * 100 + "%";
+        s.style.setProperty("--y", 6 + Math.sin(Math.PI * (i + 0.5) / n) * 24 + "px");
+        s.style.animationDelay = i * 0.18 + "s";
+      } else {
+        s.style.left = rnd(5, 92) + "%";
+        if (kind === "roses") s.style.animationDuration = rnd(10, 18) + "s";
+        else s.style.top = rnd(8, 90) + "%";
+      }
+    }
+    if (kind === "lights") ["♪", "♫", "♪", "♫"].forEach((t, i) => {
+      const s = add(fx, "fx-note", t);
+      s.style.left = rnd(15, 85) + "%";
+      s.style.animationDelay = i * 1.6 + "s";
+    });
+  });
+
+  /* butterfly + a few leaves and marigolds in the shower */
+  const bf = document.createElement("span");
+  bf.className = "butterfly";
+  bf.innerHTML = '<svg viewBox="0 0 64 52"><use href="#i-butterfly"/></svg>';
+  petalBox.appendChild(bf);
+  ["i-leaf", "i-marigold", "i-leaf", "i-marigold-y"].forEach((id, i, all) => {
+    const el = document.createElement("span");
+    el.className = "petal rose";
+    el.style.width = el.style.height = 16 + Math.random() * 8 + "px";
+    el.innerHTML = `<svg><use href="#${id}"/></svg>`;
+    fall(el, i, all.length);
+  });
+
+  /* ---------- Event cards: the scene assembles, then holds depth ---------- */
+  const cards = [...document.querySelectorAll(".ev")];
+  const idle = new IntersectionObserver((es) => es.forEach((e) => e.target.classList.toggle("idle", !e.isIntersecting)));
+  cards.forEach((c) => idle.observe(c));
+
+  if (window.gsap && window.ScrollTrigger) {
+    gsap.registerPlugin(ScrollTrigger);
+    // Content stays visible by default; only motion-OK visitors get the choreography.
+    gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+      cards.forEach((card) => {
+        const q = gsap.utils.selector(card);
+
+        gsap.timeline({
+          defaults: { ease: "expo.out", duration: 1.2 },
+          scrollTrigger: { trigger: card, start: "top 70%", once: true },
+        })
+          .from(q(".ev-wash"), { scale: 1.2, opacity: 0, duration: 2.2 }, 0)
+          .fromTo(q(".ev-frame"), { clipPath: "inset(50% 50% 50% 50%)" }, { clipPath: "inset(-4% -4% -4% -4%)", duration: 1.6, ease: "expo.inOut" }, 0.1)
+          // garlands and pearls are strung outward from the centre
+          .fromTo(q(".pearls, .toran-top"), { clipPath: "inset(0% 50% 0% 50%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 1.4, ease: "power3.inOut" }, 0.3)
+          // marigold strands are lowered on their strings
+          .fromTo(q(".strand"), { clipPath: "inset(0% 0% 100% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 1.5, ease: "power2.out", stagger: { each: 0.09, from: "edges" } }, 0.5)
+          .from(q(".bq"), { scale: 0, opacity: 0, duration: 1.4, stagger: 0.1 }, 0.4)
+          // fairy lights switch on one by one
+          .from(q(".fx-lights"), { scale: 0, duration: 0.35, ease: "back.out(3)", stagger: 0.07 }, 0.5)
+          .from(q(".ev-panel"), { y: 40, opacity: 0, filter: "blur(10px)", clearProps: "filter" }, 0.5)
+          .from(q(".ev-mark, .ev-tag, .ev-kicker, .ev-line"), { y: 14, opacity: 0, stagger: 0.07, duration: 0.9 }, 0.7)
+          .from(q(".ev-rule"), { scaleX: 0, duration: 1 }, 0.9)
+          // the name is written in, left to right like ink
+          .fromTo(q(".ev-name"), { clipPath: "inset(-30% 100% -30% 0%)" }, { clipPath: "inset(-30% 0% -30% 0%)", duration: 1.4, ease: "power2.inOut" }, 1)
+          .from(q(".ev-pill, .ev-date, .ev-list"), { y: 12, opacity: 0, stagger: 0.1, duration: 0.9 }, 1.5)
+          // the function's own illustration rises in last; the wedding gets an akshata shower
+          .from(q(".ev-art"), { y: 60, scale: 0.85, opacity: 0, duration: 1.6, onComplete: () => {
+            if (card.classList.contains("ev-lagna")) akshata(q(".ev-art")[0]);
+          } }, 1.1);
+
+        // depth: far layers lag the scroll, the illustration leads it
+        Object.entries({ ".ev-wash": 6, ".ev-deco": 3, ".ev-art": -8 }).forEach(([sel, d]) =>
+          gsap.fromTo(q(sel), { yPercent: -d }, {
+            yPercent: d, ease: "none",
+            scrollTrigger: { trigger: card, start: "top bottom", end: "bottom top", scrub: true },
+          }));
+      });
+    });
+  }
+
   /* ---------- Scratch card ---------- */
   const scratch = $("#scratch");
   const canvas = $("#scratchCanvas");
@@ -117,7 +213,7 @@
     ctx.fillStyle = "#6e1424";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = '600 20px "Tiro Devanagari Marathi", serif';
-    ctx.fillText("✦  येथे खरवडा  ✦", width / 2, height / 2);
+    ctx.fillText("॥ शुभ दिनांक ॥", width / 2, 46);
     ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 38;
   }
 
@@ -149,6 +245,7 @@
 
   canvas.addEventListener("pointerdown", (e) => {
     if (revealed) return;
+    scratch.classList.add("touched");
     drawing = true; last = null;
     canvas.setPointerCapture(e.pointerId);
     scratchTo(pos(e));
@@ -161,9 +258,9 @@
   window.addEventListener("resize", () => { if (!revealed) paintCover(); });
 
   /* Akshata (rice grains) shower on reveal */
-  function akshata() {
+  function akshata(el = scratch) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const r = scratch.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const tints = ["#fff6dc", "#fbe7a8", "#f2c230", "#d6455d"];
     for (let i = 0; i < 46; i++) {
